@@ -1,0 +1,71 @@
+generator client {
+  provider     = "prisma-client"
+  output       = "../src/generated/prisma"
+  moduleFormat = "esm"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+enum BolsaStatus {
+  ATIVA
+  DEVOLVIDA
+  DOADA
+}
+
+model Setor {
+  id     Int     @id @default(autoincrement())
+  nome   String  @unique
+  bolsas Bolsa[]
+}
+
+model Fornecedora {
+  id       Int     @id @default(autoincrement())
+  codigo   String  @unique
+  nome     String
+  telefone String?
+  bolsas   Bolsa[]
+}
+
+/// Índice único parcial "bolsa_uma_ativa_por_fornecedora" (arquivadaEm IS NULL) criado via SQL na migration.
+model Bolsa {
+  id                    Int         @id @default(autoincrement())
+  fornecedoraId         Int
+  setorId               Int
+  dataEntrada           DateTime    @db.Date
+  dataMensagem          DateTime?   @db.Date
+  quantidadeSemCadastro Int         @default(0)
+  observacoes           String?
+  status                BolsaStatus @default(ATIVA)
+  arquivadaEm           DateTime?   @db.Timestamptz(3)
+  createdAt             DateTime    @default(now()) @db.Timestamptz(3)
+  updatedAt             DateTime    @updatedAt @db.Timestamptz(3)
+
+  fornecedora Fornecedora @relation(fields: [fornecedoraId], references: [id], onDelete: Restrict)
+  setor       Setor       @relation(fields: [setorId], references: [id], onDelete: Restrict)
+  pecas       Peca[]
+
+  @@index([fornecedoraId])
+  @@index([setorId])
+}
+
+model Peca {
+  id      Int    @id @default(autoincrement())
+  codigo  String @unique
+  bolsaId Int
+  bolsa   Bolsa  @relation(fields: [bolsaId], references: [id], onDelete: Cascade)
+
+  @@index([bolsaId])
+}
+
+model User {
+  id           String   @id @default(uuid()) @db.Uuid
+  nome         String
+  email        String   @unique
+  passwordHash String
+  /// Incrementar derruba todas as sessões do usuário (claim `ver` do JWT).
+  tokenVersion Int      @default(0)
+  createdAt    DateTime @default(now()) @db.Timestamptz(3)
+  updatedAt    DateTime @updatedAt @db.Timestamptz(3)
+}

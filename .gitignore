@@ -1,0 +1,15 @@
+node_modules/
+dist/
+coverage/
+.vercel/
+
+# Variáveis de ambiente (nunca versionar)
+.env
+.env.*
+!.env.example
+
+# Client Prisma gerado no postinstall/build
+src/generated/
+
+*.log
+.DS_Store
