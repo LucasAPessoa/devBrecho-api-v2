@@ -24,3 +24,14 @@ describe("tsconfig na Vercel", () => {
     expect(tsconfig.compilerOptions.typeRoots).toContain("./node_modules/@types");
   });
 });
+
+describe("client Prisma gerado na Vercel", () => {
+  // A Vercel executa o TS transpilado como ESM puro: import relativo sem extensão
+  // quebra em runtime com ERR_MODULE_NOT_FOUND (schema: importFileExtension = "js").
+  it("só tem imports relativos com extensão .js", () => {
+    const fonte = readFileSync(new URL("../../src/generated/prisma/client.ts", import.meta.url), "utf-8");
+    const relativos = [...fonte.matchAll(/from\s+["'](\.{1,2}\/[^"']+)["']/g)].map((m) => m[1]);
+    expect(relativos.length).toBeGreaterThan(0);
+    expect(relativos.filter((r) => !r?.endsWith(".js"))).toEqual([]);
+  });
+});

@@ -2,6 +2,8 @@ generator client {
   provider     = "prisma-client"
   output       = "../src/generated/prisma"
   moduleFormat = "esm"
+  // Imports com .js: a Vercel roda o TS transpilado como ESM puro, que exige extensão.
+  importFileExtension = "js"
 }
 
 datasource db {
