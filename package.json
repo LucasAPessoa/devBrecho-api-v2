@@ -20,7 +20,8 @@
     "db:deploy": "prisma migrate deploy",
     "seed": "tsx prisma/seed.ts",
     "user:create": "tsx scripts/criar-usuario.ts",
-    "user:revogar": "tsx scripts/revogar-sessoes.ts"
+    "user:revogar": "tsx scripts/revogar-sessoes.ts",
+    "migrar:v1": "tsx scripts/migrar-v1.ts"
   },
   "dependencies": {
     "@fastify/cors": "^11.4.3",
