@@ -88,7 +88,7 @@ A Vercel detecta o Fastify sozinha: o entrypoint é `src/server.ts`, que chama `
 4. Na Vercel, importe o repositório (Framework Preset: Fastify; Root Directory: raiz do repo) e cadastre as env:
    - `DATABASE_URL`: URL **pooled** do Neon
    - `JWT_SECRET`: `openssl rand -base64 48`
-   - `CORS_ORIGINS`: URL(s) do front, separadas por vírgula
+   - `CORS_ORIGINS`: URL(s) do front, separadas por vírgula. Para liberar os previews, use um curinga: `https://<projeto-front>-*-<time>.vercel.app`
    - Não cadastre `NODE_ENV`: a Vercel já roda as funções com `production` (o que desliga o Swagger), e forçar no build pode pular as devDependencies.
 5. Deploy. O `npm install` roda `prisma generate` no postinstall. Confira `GET /api/health` → `{"status":"ok"}`.
 

@@ -35,6 +35,19 @@ describe("infra", () => {
     expect(fora.headers["access-control-allow-origin"]).toBeUndefined();
   });
 
+  it("CORS libera preview da Vercel pelo curinga e recusa imitação", async () => {
+    const preflight = (origin: string) =>
+      ctx.app.inject({
+        method: "OPTIONS",
+        url: "/api/bolsas",
+        headers: { origin, "access-control-request-method": "GET" },
+      });
+    const preview = await preflight("https://front-k3j2h1g-time.vercel.app");
+    expect(preview.headers["access-control-allow-origin"]).toBe("https://front-k3j2h1g-time.vercel.app");
+    const imitacao = await preflight("https://front-x-time.vercel.app.malicioso.com");
+    expect(imitacao.headers["access-control-allow-origin"]).toBeUndefined();
+  });
+
   it("helmet aplica cabeçalhos de segurança", async () => {
     const res = await ctx.app.inject({ method: "GET", url: "/api/health" });
     expect(res.headers["x-content-type-options"]).toBe("nosniff");
