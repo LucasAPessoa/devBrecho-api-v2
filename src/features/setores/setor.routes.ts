@@ -8,6 +8,10 @@ const setorBodySchema = z.object({
   nome: z.string({ error: "Informe o nome do setor." }).trim().min(1, "Informe o nome do setor.").max(80),
 });
 
+const setorAtivoSchema = z.object({
+  ativo: z.boolean({ error: "Informe se o setor fica ativo." }),
+});
+
 const MSG_DUPLICADO = "Já existe um setor com esse nome.";
 
 export const setorRoutes: FastifyPluginAsyncZod<{ prisma: PrismaClient }> = async (app, { prisma }) => {
@@ -23,10 +27,10 @@ export const setorRoutes: FastifyPluginAsyncZod<{ prisma: PrismaClient }> = asyn
 
   app.get("/", { schema: { tags } }, async () => {
     const setores = await prisma.setor.findMany({
-      orderBy: { nome: "asc" },
+      orderBy: [{ ativo: "desc" }, { nome: "asc" }],
       include: { _count: { select: { bolsas: { where: { status: "ATIVA", arquivadaEm: null } } } } },
     });
-    return setores.map((s) => ({ id: s.id, nome: s.nome, bolsasAtivas: s._count.bolsas }));
+    return setores.map((s) => ({ id: s.id, nome: s.nome, ativo: s.ativo, bolsasAtivas: s._count.bolsas }));
   });
 
   app.post("/", { schema: { tags, body: setorBodySchema } }, async (req, reply) => {
@@ -40,6 +44,13 @@ export const setorRoutes: FastifyPluginAsyncZod<{ prisma: PrismaClient }> = asyn
     if (!existe) throw naoEncontrado("Setor não encontrado.");
     await garantirNomeLivre(req.body.nome, req.params.id);
     return prisma.setor.update({ where: { id: req.params.id }, data: { nome: req.body.nome } });
+  });
+
+  // Desativar não mexe nas bolsas do setor: elas continuam nele até alguém trocar.
+  app.patch("/:id/ativo", { schema: { tags, params: idParamSchema, body: setorAtivoSchema } }, async (req) => {
+    const existe = await prisma.setor.findUnique({ where: { id: req.params.id }, select: { id: true } });
+    if (!existe) throw naoEncontrado("Setor não encontrado.");
+    return prisma.setor.update({ where: { id: req.params.id }, data: { ativo: req.body.ativo } });
   });
 
   app.delete("/:id", { schema: { tags, params: idParamSchema } }, async (req, reply) => {

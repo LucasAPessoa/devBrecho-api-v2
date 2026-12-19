@@ -20,14 +20,14 @@ describe("setores", () => {
       payload: { nome: "Vitrine" },
     });
     expect(criado.statusCode).toBe(201);
-    expect(criado.json()).toEqual({ id: expect.any(Number), nome: "Vitrine" });
+    expect(criado.json()).toEqual({ id: expect.any(Number), nome: "Vitrine", ativo: true });
     id = criado.json().id;
     await ctx.app.inject({ method: "POST", url: "/api/setores", headers: h, payload: { nome: "Arara A" } });
 
     const lista = await ctx.app.inject({ method: "GET", url: "/api/setores", headers: h });
     expect(lista.statusCode).toBe(200);
     expect(lista.json().map((s: { nome: string }) => s.nome)).toEqual(["Arara A", "Vitrine"]);
-    expect(lista.json()[0]).toEqual({ id: expect.any(Number), nome: "Arara A", bolsasAtivas: 0 });
+    expect(lista.json()[0]).toEqual({ id: expect.any(Number), nome: "Arara A", ativo: true, bolsasAtivas: 0 });
   });
 
   it("409 nome duplicado (ignora maiúsculas) no POST e no PUT", async () => {
@@ -53,7 +53,7 @@ describe("setores", () => {
       payload: { nome: "Vitrine 2" },
     });
     expect(put.statusCode).toBe(200);
-    expect(put.json()).toEqual({ id, nome: "Vitrine 2" });
+    expect(put.json()).toEqual({ id, nome: "Vitrine 2", ativo: true });
     const nf = await ctx.app.inject({ method: "PUT", url: "/api/setores/99999", headers: h, payload: { nome: "X" } });
     expect(nf.statusCode).toBe(404);
     const vazio = await ctx.app.inject({ method: "POST", url: "/api/setores", headers: h, payload: { nome: "  " } });
@@ -74,6 +74,95 @@ describe("setores", () => {
     const conflito = await ctx.app.inject({ method: "DELETE", url: `/api/setores/${setor.id}`, headers: h });
     expect(conflito.statusCode).toBe(409);
     expect(conflito.json().error.code).toBe("CONFLICT");
+  });
+});
+
+describe("setor desativado", () => {
+  it("PATCH desativa e reativa; GET lista ativos antes, por nome", async () => {
+    const z = (await ctx.prisma.setor.create({ data: { nome: "Zeta ativo" } })).id;
+    const a = (await ctx.prisma.setor.create({ data: { nome: "Alfa inativo" } })).id;
+    const off = await ctx.app.inject({
+      method: "PATCH",
+      url: `/api/setores/${a}/ativo`,
+      headers: h,
+      payload: { ativo: false },
+    });
+    expect(off.statusCode).toBe(200);
+    expect(off.json()).toEqual({ id: a, nome: "Alfa inativo", ativo: false });
+
+    const lista = (await ctx.app.inject({ method: "GET", url: "/api/setores", headers: h })).json();
+    const nomes = lista.map((s: { nome: string }) => s.nome);
+    expect(nomes.indexOf("Zeta ativo")).toBeLessThan(nomes.indexOf("Alfa inativo"));
+    expect(lista.at(-1)).toMatchObject({ id: a, ativo: false });
+
+    const on = await ctx.app.inject({
+      method: "PATCH",
+      url: `/api/setores/${a}/ativo`,
+      headers: h,
+      payload: { ativo: true },
+    });
+    expect(on.json().ativo).toBe(true);
+    await ctx.prisma.setor.deleteMany({ where: { id: { in: [a, z] } } });
+  });
+
+  it("PATCH 404 e 400 sem o campo", async () => {
+    const nf = await ctx.app.inject({
+      method: "PATCH",
+      url: "/api/setores/99999/ativo",
+      headers: h,
+      payload: { ativo: false },
+    });
+    expect(nf.statusCode).toBe(404);
+    const s = await ctx.prisma.setor.create({ data: { nome: "Sem campo" } });
+    const sem = await ctx.app.inject({ method: "PATCH", url: `/api/setores/${s.id}/ativo`, headers: h, payload: {} });
+    expect(sem.statusCode).toBe(400);
+  });
+
+  it("bolsa nova não entra em setor desativado; bolsa que já está nele continua editável", async () => {
+    const ativo = await ctx.prisma.setor.create({ data: { nome: "Setor que fica" } });
+    const inativo = await ctx.prisma.setor.create({ data: { nome: "Setor que sai" } });
+    const f1 = await ctx.prisma.fornecedora.create({ data: { codigo: "SD-1", nome: "Uma" } });
+    const f2 = await ctx.prisma.fornecedora.create({ data: { codigo: "SD-2", nome: "Duas" } });
+    const f3 = await ctx.prisma.fornecedora.create({ data: { codigo: "SD-3", nome: "Três" } });
+    const jaNele = await ctx.prisma.bolsa.create({
+      data: { setorId: inativo.id, fornecedoraId: f1.id, dataEntrada: new Date("2026-12-01T00:00:00Z") },
+    });
+    const outra = await ctx.prisma.bolsa.create({
+      data: { setorId: ativo.id, fornecedoraId: f2.id, dataEntrada: new Date("2026-12-01T00:00:00Z") },
+    });
+    await ctx.app.inject({
+      method: "PATCH",
+      url: `/api/setores/${inativo.id}/ativo`,
+      headers: h,
+      payload: { ativo: false },
+    });
+
+    const nova = await ctx.app.inject({
+      method: "POST",
+      url: "/api/bolsas",
+      headers: h,
+      payload: { fornecedoraId: f3.id, setorId: inativo.id, quantidadeSemCadastro: 0, pecas: [] },
+    });
+    expect(nova.statusCode).toBe(409);
+    expect(nova.json().error.message).toBe("Esse setor está desativado. Escolha outro setor.");
+
+    const mover = await ctx.app.inject({
+      method: "PUT",
+      url: `/api/bolsas/${outra.id}`,
+      headers: h,
+      payload: { setorId: inativo.id },
+    });
+    expect(mover.statusCode).toBe(409);
+
+    // O front reenvia o setor atual ao salvar: precisa passar mesmo desativado.
+    const editar = await ctx.app.inject({
+      method: "PUT",
+      url: `/api/bolsas/${jaNele.id}`,
+      headers: h,
+      payload: { setorId: inativo.id, quantidadeSemCadastro: 3 },
+    });
+    expect(editar.statusCode).toBe(200);
+    expect(editar.json().quantidadeSemCadastro).toBe(3);
   });
 });
 

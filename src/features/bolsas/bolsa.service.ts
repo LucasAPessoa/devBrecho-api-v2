@@ -6,6 +6,7 @@ import type { BolsaCreate, BolsaQuery, BolsaUpdate } from "./bolsa.schema.js";
 
 type Tx = Prisma.TransactionClient;
 
+const MSG_SETOR_DESATIVADO = "Esse setor está desativado. Escolha outro setor.";
 const MSG_JA_TEM_ATIVA = "Essa fornecedora já tem uma bolsa ativa. Arquive a bolsa atual antes de abrir outra.";
 
 function semDuplicadas(pecas: string[]): string[] {
@@ -60,7 +61,7 @@ export class BolsaService {
     const pecas = semDuplicadas(dados.pecas);
     try {
       const id = await this.prisma.$transaction(async (tx) => {
-        await this.garantirFornecedoraESetor(tx, dados.fornecedoraId, dados.setorId);
+        await this.garantirFornecedoraESetor(tx, dados.fornecedoraId, dados.setorId, true);
         await this.garantirSemBolsaAtiva(tx, dados.fornecedoraId);
         await this.garantirPecasLivres(tx, pecas, null);
         const criada = await tx.bolsa.create({
@@ -100,7 +101,8 @@ export class BolsaService {
         const fornecedoraId = dados.fornecedoraId ?? atual.fornecedoraId;
         const setorId = dados.setorId ?? atual.setorId;
         if (dados.fornecedoraId !== undefined || dados.setorId !== undefined) {
-          await this.garantirFornecedoraESetor(tx, fornecedoraId, setorId);
+          // Setor desativado só barra quando a bolsa muda para ele; a que já está nele pode ser editada.
+          await this.garantirFornecedoraESetor(tx, fornecedoraId, setorId, setorId !== atual.setorId);
         }
         if (fornecedoraId !== atual.fornecedoraId && atual.arquivadaEm === null) {
           await this.garantirSemBolsaAtiva(tx, fornecedoraId, id);
@@ -181,13 +183,14 @@ export class BolsaService {
     return bolsa;
   }
 
-  private async garantirFornecedoraESetor(tx: Tx, fornecedoraId: number, setorId: number) {
+  private async garantirFornecedoraESetor(tx: Tx, fornecedoraId: number, setorId: number, exigirSetorAtivo: boolean) {
     const [fornecedora, setor] = await Promise.all([
       tx.fornecedora.findUnique({ where: { id: fornecedoraId }, select: { id: true } }),
-      tx.setor.findUnique({ where: { id: setorId }, select: { id: true } }),
+      tx.setor.findUnique({ where: { id: setorId }, select: { id: true, ativo: true } }),
     ]);
     if (!fornecedora) throw naoEncontrado("Fornecedora não encontrada.");
     if (!setor) throw naoEncontrado("Setor não encontrado.");
+    if (exigirSetorAtivo && !setor.ativo) throw conflito(MSG_SETOR_DESATIVADO);
   }
 
   private async garantirSemBolsaAtiva(tx: Tx, fornecedoraId: number, ignorarId?: number) {

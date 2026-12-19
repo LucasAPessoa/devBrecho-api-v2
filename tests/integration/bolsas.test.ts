@@ -356,8 +356,8 @@ describe("GET /api/prazos e /api/dashboard", () => {
     });
     const setores = await ctx.app.inject({ method: "GET", url: "/api/setores", headers: h });
     expect(setores.json()).toEqual([
-      { id: setorA, nome: "Arara A", bolsasAtivas: 2 },
-      { id: setorB, nome: "Vitrine", bolsasAtivas: 1 },
+      { id: setorA, nome: "Arara A", ativo: true, bolsasAtivas: 2 },
+      { id: setorB, nome: "Vitrine", ativo: true, bolsasAtivas: 1 },
     ]);
   });
 });

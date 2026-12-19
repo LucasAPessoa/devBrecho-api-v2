@@ -19,6 +19,8 @@ enum BolsaStatus {
 model Setor {
   id     Int     @id @default(autoincrement())
   nome   String  @unique
+  /// Desativado: some da escolha ao criar bolsa ou trocar de setor; bolsas que já estão nele continuam.
+  ativo  Boolean @default(true)
   bolsas Bolsa[]
 }
 
