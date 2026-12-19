@@ -83,13 +83,13 @@ A Vercel detecta o Fastify sozinha: o entrypoint é `src/server.ts`, que chama `
 
 1. Crie o banco no Neon e copie as duas URLs: a **pooled** (host com `-pooler`) e a **direta**.
 2. Aplique as migrations a partir da sua máquina ou do CI, com a URL direta:
-   `DIRECT_URL='<url direta>' npm run db:deploy`
+   `DIRECT_URL='<url direta>' npm run db:deploy` (na integração Neon da Vercel, a URL direta vem em `DATABASE_URL_UNPOOLED`)
 3. Crie o primeiro usuário: `DATABASE_URL='<url>' SEED_ADMIN_EMAIL=... SEED_ADMIN_SENHA=... npm run seed`.
 4. Na Vercel, importe o repositório (Framework Preset: Fastify; Root Directory: raiz do repo) e cadastre as env:
    - `DATABASE_URL`: URL **pooled** do Neon
    - `JWT_SECRET`: `openssl rand -base64 48`
    - `CORS_ORIGINS`: URL(s) do front, separadas por vírgula
-   - `NODE_ENV`: `production` (desliga o Swagger)
+   - Não cadastre `NODE_ENV`: a Vercel já roda as funções com `production` (o que desliga o Swagger), e forçar no build pode pular as devDependencies.
 5. Deploy. O `npm install` roda `prisma generate` no postinstall. Confira `GET /api/health` → `{"status":"ok"}`.
 
 As migrations **não** rodam no build da Vercel: rode `npm run db:deploy` antes de publicar um código que dependa de migration nova.
